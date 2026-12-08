@@ -1,4 +1,4 @@
-name: Aegis-ZK v5.2 Zero-Trust Security CI
+name: Aegis-ZK v5.3 Zero-Trust Security CI
 on: [push, pull_request]
 jobs:
   foundry-and-slither:
@@ -11,6 +11,8 @@ jobs:
         uses: foundry-rs/foundry-toolchain@v1
       - name: Install forge-std
         run: forge install foundry-rs/forge-std --no-commit
+      - name: Build Contracts
+        run: forge build
       - name: Run Foundry Unit & 10,000-Run Fuzz Tests
         run: forge test --fuzz-runs 10000 -vvv
       - name: Run Trail of Bits Slither Static Analysis

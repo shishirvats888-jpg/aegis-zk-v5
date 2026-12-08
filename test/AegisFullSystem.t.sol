@@ -91,7 +91,6 @@ contract TestDexRouter {
         require(TestERC20(token).transferFrom(from, recipient, amount), "Router: pull failed");
     }
 }
-
 contract AegisFullSystemTest is Test {
     AegisSecurityCouncil council;
     AegisOracleGuard oracleGuard;
@@ -176,6 +175,7 @@ contract AegisFullSystemTest is Test {
 
         _registerTestEnclaveSession();
     }
+
     function _registerTestEnclaveSession() internal {
         bytes memory pubValues = abi.encode(
             enclaveSigner,
@@ -224,7 +224,6 @@ contract AegisFullSystemTest is Test {
             sig
         );
     }
-
     function testGuardedTransferAndAntiReplayNonce() public {
         vm.deal(owner, 1 ether);
         address predicted = factory.getAddress(owner, keccak256("salt1"));
@@ -304,18 +303,101 @@ contract AegisFullSystemTest is Test {
 
         assertEq(usdc.balanceOf(recipient), 400e6);
         assertEq(usdc.allowance(acct, address(router)), 0);
+
+        // Also test canonical ERC-7579 execute(bytes32 mode, bytes executionCalldata)
+        bytes memory singleCall = abi.encodeWithSelector(TestERC20.transfer.selector, recipient, 100e6);
+        bytes memory innerExec = abi.encodePacked(address(usdc), uint256(0), singleCall);
+        address[] memory noSpenders = new address[](0);
+        bytes memory env7579 = _signEnvelope(acct, 1, innerExec, block.number + 20, 100e6, noSpenders);
+        bytes memory full7579Calldata = abi.encode(env7579, innerExec);
+
+        vm.prank(owner);
+        AegisProtectedSmartAccount(payable(acct)).execute(bytes32(0), full7579Calldata);
+        assertEq(usdc.balanceOf(recipient), 500e6);
+    }
+    function testErc4337ValidateUserOpValidTimestamp() public {
+        vm.deal(owner, 1 ether);
+        vm.prank(owner);
+        address acct = factory.createProtectedAccount{value: 0.001 ether}(owner, keccak256("salt_4337"));
+
+        bytes32 userOpHash = keccak256("USER_OP_HASH_001");
+        uint256 validUntilBlock = block.number + 50;
+        uint256 validUntilTs = block.timestamp + 600;
+        bytes32 maxOutflowHash = keccak256(abi.encode(new uint256[](1)));
+
+        bytes32 ownerEthHash = keccak256(abi.encodePacked("\x19Ethereum Signed Message:\n32", userOpHash));
+        (uint8 ov, bytes32 or_, bytes32 os) = vm.sign(ownerPk, ownerEthHash);
+        bytes memory ownerSig = abi.encodePacked(or_, os, ov);
+
+        bytes32 enclaveDigest = keccak256(
+            abi.encode(userOpHash, block.chainid, acct, uint256(0), validUntilBlock, validUntilTs, maxOutflowHash)
+        );
+        bytes32 enclaveEthHash = keccak256(abi.encodePacked("\x19Ethereum Signed Message:\n32", enclaveDigest));
+        (uint8 ev, bytes32 er, bytes32 es) = vm.sign(enclavePk, enclaveEthHash);
+        bytes memory enclaveSig = abi.encodePacked(er, es, ev);
+
+        PackedUserOperation memory op = PackedUserOperation({
+            sender: acct,
+            nonce: 0,
+            initCode: "",
+            callData: "",
+            accountGasLimits: bytes32(0),
+            preVerificationGas: 0,
+            gasFees: bytes32(0),
+            paymasterAndData: abi.encodePacked(vm.addr(guardian1Pk)),
+            signature: abi.encode(ownerSig, validUntilBlock, validUntilTs, maxOutflowHash, enclaveSig)
+        });
+
+        vm.txGasPrice(1 gwei);
+        vm.prank(address(entryPoint));
+        uint256 validationData = AegisProtectedSmartAccount(payable(acct)).validateUserOp(op, userOpHash, 0);
+        uint48 unpackedValidUntil = uint48(validationData >> 160);
+        assertEq(uint256(unpackedValidUntil), validUntilTs);
+    }
+
+    function testVaultEncumberedSolvencyAndMultiEpochWithdrawalLock() public {
+        address lp = address(0x1111);
+        address operator = address(0x2222);
+        address claimant = address(0x3333);
+
+        usdc.mint(lp, 100_000e6);
+        vm.startPrank(lp);
+        usdc.approve(address(vault), 100_000e6);
+        uint256 shares = vault.depositLp(100_000e6);
+        vm.stopPrank();
+
+        // Operator posts 20% bond ($4,000) for $20,000 coverage
+        usdc.mint(operator, 4_000e6);
+        vm.startPrank(operator);
+        usdc.approve(address(vault), 4_000e6);
+        vault.postOperatorBond(4_000e6, 20_000e6);
+        vm.stopPrank();
+
+        // Claim of $20,000 -> $4,000 bond slashed + $16,000 vault portion, capped at 10% TVL ($10,000)
+        vm.prank(address(council));
+        vault.fileClaim(1, operator, claimant, 20_000e6);
+
+        // Solvency invariant must hold: totalLpAssets + protocolReserve >= encumberedLiquidity
+        assertGe(vault.totalLpAssets() + vault.protocolReserve(), vault.encumberedLiquidity());
+        assertEq(vault.encumberedLiquidity(), 10_000e6);
+
+        // LP queues withdrawal in Epoch 1 (unlockEpoch = 2), then warps to Epoch 3 before Epoch 1 is finalized
+        vm.prank(lp);
+        vault.queueWithdrawal(shares);
+        vm.warp(block.timestamp + 8 days);
+
+        vm.prank(lp);
+        vm.expectRevert(AegisUnderwritingVault.AegisEpochNotFinalized.selector);
+        vault.executeWithdrawal();
     }
 
     function testHardenedAccessControlsAndGovernanceQuorum() public {
-        // 1. Unauthenticated postCheck on AegisExecutionHook must revert
         vm.expectRevert(AegisExecutionHook.AegisUnauthorizedAccount.selector);
         hook.postCheck(hex"1234");
 
-        // 2. Unauthenticated fileClaim on AegisUnderwritingVault must revert
         vm.expectRevert(AegisUnderwritingVault.AegisUnauthorized.selector);
         vault.fileClaim(1, address(0x1111), address(0x2222), 100e6);
 
-        // 3. 1-of-5 rogue guardian cannot unilaterally cancel a queued action (requires 3-of-5)
         vm.prank(vm.addr(guardian1Pk));
         uint256 actionId = council.queueAction(address(council), 0, abi.encodeCall(AegisSecurityCouncil.unpauseProtocol, ()));
         vm.prank(vm.addr(guardian2Pk));
@@ -324,12 +406,10 @@ contract AegisFullSystemTest is Test {
         assertEq(cancelCount, 1);
         assertFalse(cancelled);
 
-        // 4. PCR0 rotation preserves 24h overlap window for existing active session
         vm.prank(address(council));
         registry.updateApprovedPCR0(keccak256("NEW_PCR0_HIGH"), bytes16(keccak256("NEW_PCR0_LOW")));
         assertTrue(registry.isValidEnclaveSigner(enclaveSigner));
 
-        // 5. 3-of-5 immediate revocation revokes compromised session without 48h timelock
         vm.prank(vm.addr(guardian1Pk));
         council.approveImmediateSessionRevocation(address(registry), enclaveSigner, "Key leak test");
         vm.prank(vm.addr(guardian2Pk));

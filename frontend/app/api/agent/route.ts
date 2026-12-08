@@ -1,5 +1,37 @@
 import { NextRequest, NextResponse } from 'next/server';
 
+export async function GET() {
+  const enclaveUrl = process.env.ENCLAVE_URL;
+  if (!enclaveUrl) {
+    return NextResponse.json(
+      {
+        status: 'unconfigured',
+        error: 'ENCLAVE_URL is not configured. Connect a live AWS Nitro Enclave endpoint.',
+      },
+      { status: 503 }
+    );
+  }
+
+  try {
+    const teeRes = await fetch(`${enclaveUrl.replace(/\/$/, '')}/health`, {
+      method: 'GET',
+      cache: 'no-store',
+      signal: AbortSignal.timeout(10_000),
+    });
+    const teeJson = await teeRes.json();
+    if (!teeRes.ok) {
+      return NextResponse.json(
+        { status: 'offline', error: teeJson.error || 'AWS Nitro Enclave health check failed' },
+        { status: teeRes.status }
+      );
+    }
+    return NextResponse.json(teeJson);
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Failed to reach AWS Nitro Enclave';
+    return NextResponse.json({ status: 'offline', error: message }, { status: 502 });
+  }
+}
+
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();

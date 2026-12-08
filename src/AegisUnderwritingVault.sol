@@ -40,6 +40,7 @@ contract AegisUnderwritingVault {
 
     uint256 public currentEpoch;
     uint256 public currentEpochStart;
+    uint256 public oldestUnfinalizedEpoch = 1;
     uint256 private _reentrancyLock = 1;
 
     struct EpochInfo {
@@ -48,6 +49,7 @@ contract AegisUnderwritingVault {
         uint256 availableTVLAtStart;
         uint256 maxCapAmount;
         uint256 totalValidClaimed;
+        uint256 encumberedInEpoch;
         uint256 totalSlashedDisputed;
         bool finalized;
     }
@@ -67,7 +69,6 @@ contract AegisUnderwritingVault {
         uint256 shares;
         uint256 unlockEpoch;
     }
-
     mapping(uint256 => EpochInfo) public epochs;
     mapping(address => uint256) public lpShares;
     mapping(address => WithdrawalRequest) public withdrawalQueue;
@@ -131,14 +132,13 @@ contract AegisUnderwritingVault {
 
         currentEpoch = 1;
         currentEpochStart = block.timestamp;
-        epochs[1] = EpochInfo(block.timestamp, block.timestamp + EPOCH_DURATION, 0, 0, 0, 0, false);
+        epochs[1] = EpochInfo(block.timestamp, block.timestamp + EPOCH_DURATION, 0, 0, 0, 0, 0, false);
     }
 
     function setAccountFactory(address _factory) external onlyGovernance {
         accountFactory = IAegisFactoryVault(_factory);
         emit AccountFactoryUpdated(_factory);
     }
-
     function _pullUsdcExact(address from, uint256 amount) internal returns (uint256 received) {
         uint256 balBefore = usdc.balanceOf(address(this));
         require(usdc.transferFrom(from, address(this), amount), "Vault: transferFrom failed");
@@ -183,8 +183,15 @@ contract AegisUnderwritingVault {
         if (req.shares == 0) revert AegisZeroAmount();
         if (currentEpoch < req.unlockEpoch) revert AegisWithdrawalLocked(currentEpoch, req.unlockEpoch);
 
-        uint256 prevEpoch = req.unlockEpoch - 1;
-        if (!epochs[prevEpoch].finalized && epochs[prevEpoch].totalValidClaimed > 0) revert AegisEpochNotFinalized();
+        for (uint256 e = oldestUnfinalizedEpoch; e < req.unlockEpoch; e++) {
+            EpochInfo storage priorEp = epochs[e];
+            if (!priorEp.finalized) {
+                bool stillInClaimOrDispute = block.timestamp <= priorEp.endTime + GRACE_PERIOD + DISPUTE_WINDOW;
+                if (stillInClaimOrDispute || priorEp.totalValidClaimed > 0) {
+                    revert AegisEpochNotFinalized();
+                }
+            }
+        }
 
         uint256 assets = (req.shares * (totalLpAssets + VIRTUAL_OFFSET)) / (totalShares + VIRTUAL_OFFSET);
         if (assets > totalLpAssets) assets = totalLpAssets;
@@ -194,9 +201,18 @@ contract AegisUnderwritingVault {
         lpShares[msg.sender] -= req.shares;
         totalShares -= req.shares;
         totalLpAssets -= assets;
+
+        EpochInfo storage curEp = epochs[currentEpoch];
+        if (!curEp.finalized && curEp.totalValidClaimed == 0) {
+            uint256 avail = availableTVL();
+            curEp.availableTVLAtStart = avail;
+            curEp.maxCapAmount = (avail * MAX_EPOCH_CAP_BPS) / BPS_DENOMINATOR;
+        }
+
         require(usdc.transfer(msg.sender, assets), "Vault: transfer failed");
         emit LpWithdrawn(msg.sender, req.shares, assets);
     }
+
     function postOperatorBond(uint256 bondAmount, uint256 desiredCoverageLimit) external nonReentrant whenNotPaused {
         uint256 requiredBond = (desiredCoverageLimit * FIRST_LOSS_BPS) / BPS_DENOMINATOR;
         if (bondAmount < requiredBond) revert AegisInsufficientOperatorBond(requiredBond, bondAmount);
@@ -206,7 +222,6 @@ contract AegisUnderwritingVault {
         operatorCoverageLimit[msg.sender] += desiredCoverageLimit;
         emit OperatorBondPosted(msg.sender, received, operatorCoverageLimit[msg.sender]);
     }
-
     function payCoveragePremium(uint256 amount) external nonReentrant whenNotPaused {
         if (amount == 0) revert AegisZeroAmount();
         uint256 received = _pullUsdcExact(msg.sender, amount);
@@ -232,6 +247,14 @@ contract AegisUnderwritingVault {
         EpochInfo storage ep = epochs[epochId];
         if (ep.finalized || block.timestamp > ep.endTime + GRACE_PERIOD) revert AegisGracePeriodClosed();
 
+        if (ep.totalValidClaimed == 0) {
+            uint256 currentAvail = availableTVL();
+            uint256 dynamicCap = (currentAvail * MAX_EPOCH_CAP_BPS) / BPS_DENOMINATOR;
+            if (ep.maxCapAmount == 0 || dynamicCap < ep.maxCapAmount) {
+                ep.maxCapAmount = dynamicCap;
+            }
+        }
+
         uint256 coveredLoss = lossAmount > operatorCoverageLimit[operator] ? operatorCoverageLimit[operator] : lossAmount;
         if (coveredLoss == 0) revert AegisZeroAmount();
 
@@ -245,9 +268,18 @@ contract AegisUnderwritingVault {
 
         uint256 vaultPortion = coveredLoss - bondSlashed;
         if (vaultPortion > 0) {
-            if (encumberedLiquidity + vaultPortion > totalLpAssets + protocolReserve) revert AegisSolvencyViolation();
-            encumberedLiquidity += vaultPortion;
             ep.totalValidClaimed += vaultPortion;
+            uint256 targetEncumbered = ep.totalValidClaimed <= ep.maxCapAmount
+                ? ep.totalValidClaimed
+                : ep.maxCapAmount;
+            if (targetEncumbered > ep.encumberedInEpoch) {
+                uint256 deltaEncumbered = targetEncumbered - ep.encumberedInEpoch;
+                if (encumberedLiquidity + deltaEncumbered > totalLpAssets + protocolReserve) {
+                    revert AegisSolvencyViolation();
+                }
+                encumberedLiquidity += deltaEncumbered;
+                ep.encumberedInEpoch = targetEncumbered;
+            }
         }
 
         claimId = nextClaimId++;
@@ -265,11 +297,17 @@ contract AegisUnderwritingVault {
 
         c.disputed = true;
         if (c.vaultPortion > 0) {
-            encumberedLiquidity -= c.vaultPortion;
             ep.totalValidClaimed -= c.vaultPortion;
             ep.totalSlashedDisputed += c.vaultPortion;
+            uint256 newTargetEncumbered = ep.totalValidClaimed <= ep.maxCapAmount
+                ? ep.totalValidClaimed
+                : ep.maxCapAmount;
+            if (ep.encumberedInEpoch > newTargetEncumbered) {
+                uint256 releaseEncumbered = ep.encumberedInEpoch - newTargetEncumbered;
+                encumberedLiquidity -= releaseEncumbered;
+                ep.encumberedInEpoch = newTargetEncumbered;
+            }
         }
-        // Refund wrongfully slashed bond back to the honest operator
         operatorBonds[c.operator] += c.bondSlashed;
         c.bondSlashed = 0;
         emit ClaimDisputedAndSlashed(claimId, msg.sender);
@@ -282,7 +320,10 @@ contract AegisUnderwritingVault {
         require(!ep.finalized, "Vault: already finalized");
         ep.finalized = true;
 
-        // Immediately realize approved vault loss at epoch finalization so LP share price reflects the loss before any withdrawal
+        while (oldestUnfinalizedEpoch <= currentEpoch && epochs[oldestUnfinalizedEpoch].finalized) {
+            oldestUnfinalizedEpoch += 1;
+        }
+
         uint256 realizedVaultLoss = ep.totalValidClaimed <= ep.maxCapAmount ? ep.totalValidClaimed : ep.maxCapAmount;
         if (realizedVaultLoss > 0) {
             if (protocolReserve >= realizedVaultLoss) {
@@ -307,10 +348,12 @@ contract AegisUnderwritingVault {
         c.settled = true;
         uint256 vaultPayout = 0;
         if (c.vaultPortion > 0) {
-            encumberedLiquidity -= c.vaultPortion;
             vaultPayout = ep.totalValidClaimed <= ep.maxCapAmount
                 ? c.vaultPortion
                 : (c.vaultPortion * ep.maxCapAmount) / ep.totalValidClaimed;
+            uint256 encumberedRelease = vaultPayout <= ep.encumberedInEpoch ? vaultPayout : ep.encumberedInEpoch;
+            encumberedLiquidity -= encumberedRelease;
+            ep.encumberedInEpoch -= encumberedRelease;
         }
 
         uint256 totalPayout = c.bondSlashed + vaultPayout;
@@ -333,6 +376,7 @@ contract AegisUnderwritingVault {
                 nextStart + EPOCH_DURATION,
                 avail,
                 (avail * MAX_EPOCH_CAP_BPS) / BPS_DENOMINATOR,
+                0,
                 0,
                 0,
                 false

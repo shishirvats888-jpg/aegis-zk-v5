@@ -78,7 +78,6 @@ contract AegisExecutionHook {
         uint256[] signedMaxOutflowTokens;
         address[] spendersToVerifyZero;
     }
-
     event AccountFactoryBound(address indexed factory);
     event DailyVelocityCapSet(address indexed account, address indexed asset, uint256 maxDailyOutflow);
 
@@ -98,6 +97,7 @@ contract AegisExecutionHook {
     error AegisInvalidPaymaster();
     error AegisGasPriceExceeded();
     error AegisExpiredSignature(uint256 currentBlock, uint256 validUntilBlock);
+    error AegisExpiredTimestamp(uint256 currentTs, uint256 validUntilTimestamp);
     error AegisInvalidEnclaveSignature();
     error AegisEthOutflowExceeded(uint256 beforeBal, uint256 afterBal, uint256 maxAllowed);
     error AegisTokenOutflowExceeded(address token, uint256 beforeBal, uint256 afterBal, uint256 maxAllowed);
@@ -105,6 +105,8 @@ contract AegisExecutionHook {
     error AegisNonZeroAllowanceRemaining(address token, address spender, uint256 remaining);
     error AegisArrayLengthMismatch();
     error AegisArrayBoundExceeded(uint256 length, uint256 maxAllowed);
+    error AegisUnboundZeroResetTarget(address token, address spender);
+
     constructor(
         address _sessionRegistry,
         address _entryPoint,
@@ -146,11 +148,29 @@ contract AegisExecutionHook {
         dailyOutflowCap[account][asset] = maxDailyOutflow;
         emit DailyVelocityCapSet(account, asset, maxDailyOutflow);
     }
+    function verifyZeroResetBinding(
+        bytes calldata hookEnvelope,
+        address token,
+        address spender
+    ) external view returns (bool) {
+        if (!isCanonicalToken[token]) revert AegisUnboundZeroResetTarget(token, spender);
+        (, , , , , address[] memory spendersToVerifyZero, ) = abi.decode(
+            hookEnvelope,
+            (bytes32, bytes, uint256, uint256, uint256[], address[], bytes)
+        );
+        for (uint256 i = 0; i < spendersToVerifyZero.length; i++) {
+            if (spendersToVerifyZero[i] == spender) {
+                return true;
+            }
+        }
+        revert AegisUnboundZeroResetTarget(token, spender);
+    }
 
     function validateUserOpGuard(
         PackedUserOperation calldata userOp,
         bytes32 userOpHash,
         uint256 validUntilBlock,
+        uint256 validUntilTimestamp,
         bytes32 maxOutflowHash,
         bytes calldata enclaveSignature
     ) external view returns (bool) {
@@ -159,6 +179,7 @@ contract AegisExecutionHook {
             revert AegisUnauthorizedAccount();
         }
         if (block.number > validUntilBlock) revert AegisExpiredSignature(block.number, validUntilBlock);
+        if (block.timestamp > validUntilTimestamp) revert AegisExpiredTimestamp(block.timestamp, validUntilTimestamp);
         if (userOp.paymasterAndData.length < 20 || address(bytes20(userOp.paymasterAndData[:20])) != approvedPaymaster) {
             revert AegisInvalidPaymaster();
         }
@@ -177,7 +198,15 @@ contract AegisExecutionHook {
         }
 
         bytes32 digest = keccak256(
-            abi.encode(userOpHash, block.chainid, userOp.sender, userOp.nonce, validUntilBlock, maxOutflowHash)
+            abi.encode(
+                userOpHash,
+                block.chainid,
+                userOp.sender,
+                userOp.nonce,
+                validUntilBlock,
+                validUntilTimestamp,
+                maxOutflowHash
+            )
         );
         bytes32 ethSignedDigest = keccak256(abi.encodePacked("\x19Ethereum Signed Message:\n32", digest));
         address recovered = _recoverSigner(ethSignedDigest, enclaveSignature);
@@ -185,7 +214,7 @@ contract AegisExecutionHook {
         return true;
     }
 
-    function preCheck(address msgSender, uint256, bytes calldata msgData) external returns (bytes memory hookData) {
+    function preCheck(address msgSender, uint256 value, bytes calldata msgData) external returns (bytes memory hookData) {
         if (address(securityCouncil) != address(0) && securityCouncil.globalPaused()) revert AegisProtocolPaused();
         if (address(accountFactory) == address(0) || !accountFactory.isAegisAccount(msg.sender)) {
             revert AegisUnauthorizedAccount();
@@ -208,11 +237,11 @@ contract AegisExecutionHook {
 
         if (keccak256(executionCalldata) != actualPackedCallHash) revert AegisCalldataMismatch();
         if (block.number > validUntilBlock) revert AegisExpiredSignature(block.number, validUntilBlock);
+        if (value > signedMaxOutflowEth) revert AegisEthOutflowExceeded(account.balance, account.balance - value, signedMaxOutflowEth);
         if (signedMaxOutflowTokens.length != canonicalTokens.length) revert AegisArrayLengthMismatch();
         if (spendersToVerifyZero.length > MAX_SPENDERS_TO_VERIFY) {
             revert AegisArrayBoundExceeded(spendersToVerifyZero.length, MAX_SPENDERS_TO_VERIFY);
         }
-
         uint256 accountNonce = IAegisAccountNonce(account).nonce();
         bytes32 envelopeCoreHash = keccak256(
             abi.encode(
@@ -259,6 +288,7 @@ contract AegisExecutionHook {
         );
         _activeHookContextHash = keccak256(abi.encode(account, hookData));
     }
+
     function postCheck(bytes calldata hookData) external {
         if (address(accountFactory) == address(0) || !accountFactory.isAegisAccount(msg.sender)) {
             revert AegisUnauthorizedAccount();

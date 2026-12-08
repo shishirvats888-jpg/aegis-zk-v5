@@ -11,8 +11,14 @@ interface IAegisHookModule {
         PackedUserOperation calldata userOp,
         bytes32 userOpHash,
         uint256 validUntilBlock,
+        uint256 validUntilTimestamp,
         bytes32 maxOutflowHash,
         bytes calldata enclaveSignature
+    ) external view returns (bool);
+    function verifyZeroResetBinding(
+        bytes calldata hookEnvelope,
+        address token,
+        address spender
     ) external view returns (bool);
 }
 
@@ -64,7 +70,6 @@ contract AegisProtectedSmartAccount {
     function accountId() external pure returns (string memory) {
         return "aegis-zk.smart-account.v5.3";
     }
-
     function supportsModule(uint256 moduleTypeId) external pure returns (bool) {
         return moduleTypeId == 1 || moduleTypeId == 4;
     }
@@ -97,22 +102,33 @@ contract AegisProtectedSmartAccount {
         (
             bytes memory ownerSig,
             uint256 validUntilBlock,
+            uint256 validUntilTimestamp,
             bytes32 maxOutflowHash,
             bytes memory enclaveSignature
-        ) = abi.decode(userOp.signature, (bytes, uint256, bytes32, bytes));
+        ) = abi.decode(userOp.signature, (bytes, uint256, uint256, bytes32, bytes));
 
         bytes32 ethSignedHash = keccak256(abi.encodePacked("\x19Ethereum Signed Message:\n32", userOpHash));
         if (_recoverOwner(ethSignedHash, ownerSig) != owner) revert AegisInvalidOwnerSignature();
 
-        aegisHook.validateUserOpGuard(userOp, userOpHash, validUntilBlock, maxOutflowHash, enclaveSignature);
+        aegisHook.validateUserOpGuard(
+            userOp,
+            userOpHash,
+            validUntilBlock,
+            validUntilTimestamp,
+            maxOutflowHash,
+            enclaveSignature
+        );
 
         if (missingAccountFunds > 0) {
             (bool ok, ) = payable(entryPoint).call{value: missingAccountFunds}("");
             require(ok, "Aegis: prefund transfer failed");
         }
-        uint48 validUntilTs = validUntilBlock > type(uint48).max ? type(uint48).max : uint48(validUntilBlock);
+        uint48 validUntilTs = validUntilTimestamp > type(uint48).max
+            ? type(uint48).max
+            : uint48(validUntilTimestamp);
         return uint256(validUntilTs) << 160;
     }
+
     // Canonical ERC-7579 execute(bytes32 mode, bytes calldata executionCalldata) entrypoint
     function execute(bytes32 mode, bytes calldata executionCalldata) external payable returns (bytes[] memory results) {
         if (msg.sender != owner && msg.sender != entryPoint) revert AegisOnlyOwnerOrEntryPoint();
@@ -124,7 +140,6 @@ contract AegisProtectedSmartAccount {
             abi.encode(hookEnvelope, keccak256(innerExecutionData))
         );
         nonce += 1;
-
         bytes1 callType = bytes1(mode);
         if (callType == CALLTYPE_SINGLE) {
             require(innerExecutionData.length >= 52, "Aegis: short single calldata");
@@ -172,7 +187,7 @@ contract AegisProtectedSmartAccount {
         address target,
         uint256 value,
         bytes calldata callData
-    ) external returns (bytes memory result) {
+    ) external payable returns (bytes memory result) {
         if (msg.sender != owner && msg.sender != entryPoint) revert AegisOnlyOwnerOrEntryPoint();
         bytes32 actualPackedCallHash = keccak256(abi.encodePacked(target, value, callData));
         bytes memory hookData = aegisHook.preCheck(
@@ -190,7 +205,6 @@ contract AegisProtectedSmartAccount {
         }
         aegisHook.postCheck(hookData);
     }
-
     function executeWithZeroResetApproval(
         bytes calldata hookEnvelope,
         address token,
@@ -206,6 +220,8 @@ contract AegisProtectedSmartAccount {
         bytes32 envelopeMode = abi.decode(hookEnvelope, (bytes32));
         if (bytes1(envelopeMode) != CALLTYPE_SINGLE) revert AegisUnsupportedCallType(bytes1(envelopeMode));
 
+        aegisHook.verifyZeroResetBinding(hookEnvelope, token, spender);
+
         bytes32 actualPackedCallHash = keccak256(abi.encodePacked(targetRouter, uint256(0), routerCalldata));
         bytes memory hookData = aegisHook.preCheck(
             msg.sender,
@@ -216,7 +232,7 @@ contract AegisProtectedSmartAccount {
 
         if (IERC20Account(token).allowance(address(this), spender) != 0) {
             _safeApprove(token, spender, 0);
-        if (IERC20Account(token).allowance(address(this), spender) != 0) revert AegisApproveFailed();
+            if (IERC20Account(token).allowance(address(this), spender) != 0) revert AegisApproveFailed();
         }
         _safeApprove(token, spender, exactAmount);
 
@@ -227,6 +243,7 @@ contract AegisProtectedSmartAccount {
         result = ret;
 
         _safeApprove(token, spender, 0);
+        if (IERC20Account(token).allowance(address(this), spender) != 0) revert AegisApproveFailed();
         aegisHook.postCheck(hookData);
     }
 

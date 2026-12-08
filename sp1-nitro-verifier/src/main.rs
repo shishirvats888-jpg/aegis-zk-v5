@@ -65,15 +65,14 @@ pub fn main() {
     };
 
     assert_cose_es384_protected_header(&protected_bytes);
+    assert_wire_canonical_cbor(&payload_bytes);
 
     let payload_val: Value = ciborium::de::from_reader(&payload_bytes[..])
         .expect("AEGIS_SP1: invalid Nitro attestation CBOR payload");
-    assert_canonical_cbor(&payload_val);
     let entries = match payload_val {
         Value::Map(m) => m,
         _ => panic!("AEGIS_SP1: Nitro payload must be a CBOR map"),
     };
-
     let mut pcr0_opt: Option<[u8; 48]> = None;
     let mut timestamp_opt: Option<u64> = None;
     let mut leaf_der_opt: Option<Vec<u8>> = None;
@@ -159,7 +158,6 @@ pub fn main() {
         user_data, expected_user_data,
         "AEGIS_SP1: user_data mismatch against (pubKeyEnclave || chainId || registry)"
     );
-
     let root_hash = Sha256::digest(&cabundle[0]);
     assert_eq!(
         root_hash.as_slice(),
@@ -249,7 +247,6 @@ pub fn main() {
 
     sp1_zkvm::io::commit_slice(&public_values.abi_encode());
 }
-
 fn assert_cose_es384_protected_header(protected_bytes: &[u8]) {
     let header_val: Value = ciborium::de::from_reader(protected_bytes)
         .expect("AEGIS_SP1: invalid COSE protected header CBOR");
@@ -307,29 +304,129 @@ fn update_validity_bounds(cert: &X509Certificate<'_>, min_nb: &mut u64, max_na: 
     }
 }
 
-fn assert_canonical_cbor(val: &Value) {
-    match val {
-        Value::Map(entries) => {
-            let mut prev: Option<Vec<u8>> = None;
-            for (k, v) in entries {
-                let mut buf = Vec::new();
-                ciborium::ser::into_writer(k, &mut buf)
-                    .expect("AEGIS_SP1: CBOR key serialize failed");
-                if let Some(ref p) = prev {
+fn assert_wire_canonical_cbor(data: &[u8]) {
+    let mut offset = 0usize;
+    validate_cbor_item(data, &mut offset);
+    assert_eq!(offset, data.len(), "AEGIS_SP1: trailing non-canonical bytes in CBOR payload");
+}
+
+fn read_canonical_arg(data: &[u8], offset: &mut usize, addl: u8) -> u64 {
+    match addl {
+        0..=23 => addl as u64,
+        24 => {
+            assert!(*offset < data.len(), "AEGIS_SP1: truncated CBOR u8");
+            let v = data[*offset] as u64;
+            *offset += 1;
+            assert!(v >= 24, "AEGIS_SP1: non-canonical 1-byte CBOR integer");
+            v
+        }
+        25 => {
+            assert!(*offset + 2 <= data.len(), "AEGIS_SP1: truncated CBOR u16");
+            let v = u16::from_be_bytes([data[*offset], data[*offset + 1]]) as u64;
+            *offset += 2;
+            assert!(v > u8::MAX as u64, "AEGIS_SP1: non-canonical 2-byte CBOR integer");
+            v
+        }
+        26 => {
+            assert!(*offset + 4 <= data.len(), "AEGIS_SP1: truncated CBOR u32");
+            let v = u32::from_be_bytes([
+                data[*offset],
+                data[*offset + 1],
+                data[*offset + 2],
+                data[*offset + 3],
+            ]) as u64;
+            *offset += 4;
+            assert!(v > u16::MAX as u64, "AEGIS_SP1: non-canonical 4-byte CBOR integer");
+            v
+        }
+        27 => {
+            assert!(*offset + 8 <= data.len(), "AEGIS_SP1: truncated CBOR u64");
+            let v = u64::from_be_bytes([
+                data[*offset],
+                data[*offset + 1],
+                data[*offset + 2],
+                data[*offset + 3],
+                data[*offset + 4],
+                data[*offset + 5],
+                data[*offset + 6],
+                data[*offset + 7],
+            ]);
+            *offset += 8;
+            assert!(v > u32::MAX as u64, "AEGIS_SP1: non-canonical 8-byte CBOR integer");
+            v
+        }
+        _ => panic!("AEGIS_SP1: indefinite or reserved CBOR additional info forbidden"),
+    }
+}
+
+fn validate_cbor_item(data: &[u8], offset: &mut usize) {
+    assert!(*offset < data.len(), "AEGIS_SP1: unexpected EOF in CBOR");
+    let initial = data[*offset];
+    *offset += 1;
+    let major = initial >> 5;
+    let addl = initial & 0x1f;
+
+    match major {
+        0 | 1 => {
+            let _ = read_canonical_arg(data, offset, addl);
+        }
+        2 | 3 => {
+            let len = read_canonical_arg(data, offset, addl) as usize;
+            assert!(*offset + len <= data.len(), "AEGIS_SP1: truncated CBOR byte/text string");
+            if major == 3 {
+                core::str::from_utf8(&data[*offset..*offset + len])
+                    .expect("AEGIS_SP1: invalid UTF-8 in CBOR text string");
+            }
+            *offset += len;
+        }
+        4 => {
+            let count = read_canonical_arg(data, offset, addl) as usize;
+            for _ in 0..count {
+                validate_cbor_item(data, offset);
+            }
+        }
+        5 => {
+            let count = read_canonical_arg(data, offset, addl) as usize;
+            let mut prev_key: Option<&[u8]> = None;
+            for _ in 0..count {
+                let key_start = *offset;
+                validate_cbor_item(data, offset);
+                let key_bytes = &data[key_start..*offset];
+                if let Some(prev) = prev_key {
                     assert!(
-                        p.as_slice() < buf.as_slice(),
-                        "AEGIS_SP1: duplicate or unsorted CBOR key"
+                        prev < key_bytes,
+                        "AEGIS_SP1: RFC 8949 wire-level duplicate or unsorted CBOR map key"
                     );
                 }
-                prev = Some(buf);
-                assert_canonical_cbor(v);
+                prev_key = Some(key_bytes);
+                validate_cbor_item(data, offset);
             }
         }
-        Value::Array(items) => {
-            for item in items {
-                assert_canonical_cbor(item);
+        6 => {
+            let _ = read_canonical_arg(data, offset, addl);
+            validate_cbor_item(data, offset);
+        }
+        7 => {
+            assert!(
+                matches!(addl, 20 | 21 | 22 | 23 | 25 | 26 | 27),
+                "AEGIS_SP1: non-canonical CBOR simple/float value"
+            );
+            match addl {
+                25 => {
+                    assert!(*offset + 2 <= data.len(), "AEGIS_SP1: truncated f16");
+                    *offset += 2;
+                }
+                26 => {
+                    assert!(*offset + 4 <= data.len(), "AEGIS_SP1: truncated f32");
+                    *offset += 4;
+                }
+                27 => {
+                    assert!(*offset + 8 <= data.len(), "AEGIS_SP1: truncated f64");
+                    *offset += 8;
+                }
+                _ => {}
             }
         }
-        _ => {}
+        _ => unreachable!(),
     }
 }
