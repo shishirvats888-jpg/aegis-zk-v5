@@ -14,14 +14,13 @@
 
 ### Live Deployment (Base Sepolia Testnet — Chain ID `84532`)
 * **Live Interactive Demo:** https://aegis-zk-v5-1qll.vercel.app/
-* **3-Minute Live Video Walkthrough:** [Watch Demo Video](https://www.youtube.com/watch?v=_loYx0o4eVw)
 * **Author & Architect:** Shishir Vats (Verified on-chain via `PROTOCOL_AUTHOR()`)
 
 | Smart Contract | Live Base Sepolia Address | Explorer |
 | :--- | :--- | :--- |
-| **AegisSecurityCouncil** | `0xE78947bFfF08E188272D09E4B39Df711c839aC72` | [View on Basescan](https://basescan.org) |
-| **AegisOracleGuard** | `0xe2D51995d4236a00E90939F4eEF23b0a85057Fcd` | [View on Basescan](https://basescan.org) |
-| **AegisSessionRegistry** | `0xBf477Eb152fE60Ce819fB6f8163d3321d6A83b61` | [View on Basescan](https://basescan.org) |
-| **AegisExecutionHook** | `0xe5eF2b78e7587aCf709D1419c5155d40826bc8DA` | [View on Basescan](https://basescan.org) |
-| **AegisAccountFactory** | `0x56FBD96Ab8cFA7D39B54aA7791906CCa432111FE` | [View on Basescan](https://basescan.org) |
-| **AegisUnderwritingVault** | `0x2BD751037b635C54fDF0F613705BEEaa22125887` | [View on Basescan](https://basescan.org) |
+| **AegisSecurityCouncil** | `0xE78947bFfF08E188272D09E4B39Df711c839aC72` | [View on Basescan](https://sepolia.basescan.org/address/0xE78947bFfF08E188272D09E4B39Df711c839aC72) |
+| **AegisOracleGuard** | `0xe2D51995d4236a00E90939F4eEF23b0a85057Fcd` | [View on Basescan](https://sepolia.basescan.org/address/0xe2D51995d4236a00E90939F4eEF23b0a85057Fcd ) |
+| **AegisSessionRegistry** | `0xBf477Eb152fE60Ce819fB6f8163d3321d6A83b61` | [View on Basescan](https://sepolia.basescan.org/address/0xBf477Eb152fE60Ce819fB6f8163d3321d6A83b61) |
+| **AegisExecutionHook** | `0xe5eF2b78e7587aCf709D1419c5155d40826bc8DA` | [View on Basescan](https://sepolia.basescan.org/address/ 0xe5eF2b78e7587aCf709D1419c5155d40826bc8DA) |
+| **AegisAccountFactory** | `0x56FBD96Ab8cFA7D39B54aA7791906CCa432111FE` | [View on Basescan](https://sepolia.basescan.org/address/0x56FBD96Ab8cFA7D39B54aA7791906CCa432111FE) |
+| **AegisUnderwritingVault** | `0x2BD751037b635C54fDF0F613705BEEaa22125887` | [View on Basescan](https://sepolia.basescan.org/address/0x2BD751037b635C54fDF0F613705BEEaa22125887) |
