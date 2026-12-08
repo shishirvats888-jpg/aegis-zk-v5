@@ -1,10 +1,10 @@
 // Created & Architected by Shishir Vats | AEGIS-ZK SP1 Host Prover (v5.2 Full 48-Byte SHA-384)
 use alloy_primitives::{Address, U256};
 use alloy_sol_types::{sol, SolValue};
-use sp1_sdk::{include_elf, HashableKey, ProverClient, SP1Stdin};
+use sp1_sdk::{include_elf, Elf, HashableKey, ProveRequest, Prover, ProverClient, ProvingKey, SP1Stdin};
 use std::fs;
 
-pub const NITRO_VERIFIER_ELF: &[u8] = include_elf!("aegis-nitro-verifier");
+pub const NITRO_VERIFIER_ELF: Elf = include_elf!("aegis-nitro-verifier");
 
 sol! {
     struct AttestationPublicValues {
@@ -20,11 +20,13 @@ sol! {
     }
 }
 
-fn main() {
+#[tokio::main]
+async fn main() {
     sp1_sdk::utils::setup_logger();
 
-    let client = ProverClient::from_env();
-    let (pk, vk) = client.setup(NITRO_VERIFIER_ELF);
+    let client = ProverClient::from_env().await;
+    let pk = client.setup(NITRO_VERIFIER_ELF).await.expect("Failed to setup SP1 proving key");
+    let vk = pk.verifying_key();
     println!("NITRO_VKEY={}", vk.bytes32());
 
     if std::env::var("PRINT_VKEY_ONLY").as_deref() == Ok("true") {
@@ -63,13 +65,13 @@ fn main() {
     stdin.write(&registry_bytes);
 
     let proof = client
-        .prove(&pk, &stdin)
+        .prove(&pk, stdin)
         .groth16()
-        .run()
+        .await
         .expect("SP1 Groth16 proving failed");
 
     client
-        .verify(&proof, &vk)
+        .verify(&proof, vk, None)
         .expect("Local SP1 Groth16 proof verification failed");
 
     let decoded = AttestationPublicValues::abi_decode(proof.public_values.as_slice(), true)

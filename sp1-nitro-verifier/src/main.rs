@@ -173,7 +173,7 @@ pub fn main() {
     assert_ca_cert_constraints(&root_cert);
     update_validity_bounds(&root_cert, &mut min_not_before, &mut max_not_after);
 
-    let mut current_issuer_subject = root_cert.subject().clone();
+    let mut current_issuer_subject = root_cert.subject().as_raw().to_vec();
     let mut current_issuer_vk = VerifyingKey::from_sec1_bytes(
         root_cert.public_key().subject_public_key.data.as_ref(),
     )
@@ -182,15 +182,15 @@ pub fn main() {
         let (_, cert) =
             X509Certificate::from_der(intermediate_der).expect("AEGIS_SP1: invalid intermediate DER");
         assert_eq!(
-            cert.issuer(),
-            &current_issuer_subject,
+            cert.issuer().as_raw(),
+            current_issuer_subject.as_slice(),
             "AEGIS_SP1: intermediate issuer != parent subject"
         );
         assert_ca_cert_constraints(&cert);
         verify_x509_p384_signature(&cert, &current_issuer_vk);
         update_validity_bounds(&cert, &mut min_not_before, &mut max_not_after);
 
-        current_issuer_subject = cert.subject().clone();
+        current_issuer_subject = cert.subject().as_raw().to_vec();
         current_issuer_vk = VerifyingKey::from_sec1_bytes(
             cert.public_key().subject_public_key.data.as_ref(),
         )
@@ -200,8 +200,8 @@ pub fn main() {
     let (_, leaf_cert) =
         X509Certificate::from_der(&leaf_der).expect("AEGIS_SP1: invalid leaf X.509 DER");
     assert_eq!(
-        leaf_cert.issuer(),
-        &current_issuer_subject,
+        leaf_cert.issuer().as_raw(),
+        current_issuer_subject.as_slice(),
         "AEGIS_SP1: leaf issuer != intermediate subject"
     );
     assert!(!leaf_cert.is_ca(), "AEGIS_SP1: leaf cert must not be CA");

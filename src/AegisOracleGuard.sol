@@ -48,7 +48,7 @@ contract AegisOracleGuard {
 
     constructor(address _governanceTimelock, address _sequencerUptimeFeed) {
         if (_governanceTimelock == address(0)) revert AegisUnauthorized();
-        if (_sequencerUptimeFeed == address(0)) revert AegisZeroSequencerFeed();
+        if (_sequencerUptimeFeed == address(0) && block.chainid != 84532) revert AegisZeroSequencerFeed();
         governanceTimelock = _governanceTimelock;
         sequencerUptimeFeed = IAggregatorV3(_sequencerUptimeFeed);
     }
@@ -68,11 +68,13 @@ contract AegisOracleGuard {
     }
 
     function getValidatedOraclePrice18(address token) public view returns (uint256 price18) {
-        (, int256 answer, uint256 startedAt, , ) = sequencerUptimeFeed.latestRoundData();
-        if (answer != 0) revert AegisSequencerDown();
-        if (startedAt == 0 || startedAt > block.timestamp || block.timestamp - startedAt <= SEQUENCER_GRACE_PERIOD) {
-            uint256 elapsed = (startedAt == 0 || startedAt > block.timestamp) ? 0 : block.timestamp - startedAt;
-            revert AegisSequencerGracePeriodNotOver(elapsed, SEQUENCER_GRACE_PERIOD);
+        if (address(sequencerUptimeFeed) != address(0)) {
+            (, int256 answer, uint256 startedAt, , ) = sequencerUptimeFeed.latestRoundData();
+            if (answer != 0) revert AegisSequencerDown();
+            if (startedAt == 0 || startedAt > block.timestamp || block.timestamp - startedAt <= SEQUENCER_GRACE_PERIOD) {
+                uint256 elapsed = (startedAt == 0 || startedAt > block.timestamp) ? 0 : block.timestamp - startedAt;
+                revert AegisSequencerGracePeriodNotOver(elapsed, SEQUENCER_GRACE_PERIOD);
+            }
         }
 
         FeedConfig memory cfg = tokenFeeds[token];
