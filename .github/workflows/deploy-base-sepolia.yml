@@ -1,4 +1,4 @@
-name: Deploy AEGIS-ZK v5.2 to Base Sepolia
+name: Deploy AEGIS-ZK v5.3 to Base Sepolia
 on:
   workflow_dispatch:
 jobs:
@@ -15,4 +15,18 @@ jobs:
       - name: Broadcast Deployment to Base Sepolia
         env:
           RAW_KEY: ${{ secrets.DEPLOYER_PRIVATE_KEY }}
+          ENTRYPOINT_ADDRESS: ${{ secrets.ENTRYPOINT_ADDRESS }}
+          SP1_VERIFIER_ADDRESS: ${{ secrets.SP1_VERIFIER_ADDRESS }}
+          USDC_ADDRESS: ${{ secrets.USDC_ADDRESS }}
+          PAYMASTER_ADDRESS: ${{ secrets.PAYMASTER_ADDRESS }}
+          SEQUENCER_UPTIME_FEED: ${{ secrets.SEQUENCER_UPTIME_FEED }}
+          MAX_ALLOWED_GAS_PRICE: ${{ secrets.MAX_ALLOWED_GAS_PRICE }}
+          INITIAL_PCR0_HIGH: ${{ secrets.INITIAL_PCR0_HIGH }}
+          INITIAL_PCR0_LOW: ${{ secrets.INITIAL_PCR0_LOW }}
+          NITRO_VKEY: ${{ secrets.NITRO_VKEY }}
+          GUARDIAN_1: ${{ secrets.GUARDIAN_1 }}
+          GUARDIAN_2: ${{ secrets.GUARDIAN_2 }}
+          GUARDIAN_3: ${{ secrets.GUARDIAN_3 }}
+          GUARDIAN_4: ${{ secrets.GUARDIAN_4 }}
+          GUARDIAN_5: ${{ secrets.GUARDIAN_5 }}
         run: export PRIVATE_KEY="0x${RAW_KEY#0x}" && forge script script/DeployAegis.s.sol:DeployAegis --rpc-url https://sepolia.base.org --broadcast -vvv
