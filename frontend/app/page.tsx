@@ -561,8 +561,8 @@ export default function AegisZeroTrustCommandCenter() {
               />
               <button
                 onClick={() => {
-                  if (isAddress(existingAccountInput.trim())) {
-                    setSmartAccount(existingAccountInput.trim() as `0x${string}`);
+                  if (isAddress(existingAccountInput.trim().toLowerCase())) {
+                    setSmartAccount(existingAccountInput.trim().toLowerCase() as `0x${string}`);
                     appendLog('info', `Loaded existing Smart Account: ${existingAccountInput.trim()}`);
                   }
                 }}
