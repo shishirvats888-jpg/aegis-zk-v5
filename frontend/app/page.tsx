@@ -184,7 +184,7 @@ export default function AegisZeroTrustCommandCenter() {
 
   const publicClient = useMemo(() => createPublicClient({
     chain: baseSepolia,
-    transport: http(BASE_RPC_URL || undefined),
+    transport: http('https://base.org),
   }), []);
   const refreshTelemetry = useCallback(async () => {
     try {
