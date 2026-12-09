@@ -19,20 +19,20 @@ import { baseSepolia } from 'viem/chains';
 const BASE_RPC_URL = ((process.env.NEXT_PUBLIC_BASE_SEPOLIA_RPC || '').trim() || '').trim() || '';
 const EXPLORER_BASE_URL = (process.env.NEXT_PUBLIC_EXPLORER_URL || '').replace(/\/$/, '');
 
-const COUNCIL_ADDR = ((process.env.NEXT_PUBLIC_SECURITY_COUNCIL_ADDRESS ||
-  '0xE78947bFfF08E188272D09E4B39Df711c839aC72').trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()) as `0x${string}`;
-const ORACLE_GUARD_ADDR = ((process.env.NEXT_PUBLIC_ORACLE_GUARD_ADDRESS ||
-  '0xe2D51995d4236a00E90939F4eEF23b0a85057Fcd').trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()) as `0x${string}`;
-const REGISTRY_ADDR = ((((process.env.NEXT_PUBLIC_SESSION_REGISTRY_ADDRESS || '').trim() || '').trim() ||
-  '0xBf477Eb152fE60Ce819fB6f8163d3321d6A83b61').trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()) as `0x${string}`;
-const HOOK_ADDR = ((process.env.NEXT_PUBLIC_HOOK_ADDRESS ||
-  '0xe5eF2b78e7587aCf709D1419c5155d40826bc8DA').trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()) as `0x${string}`;
-const FACTORY_ADDR = ((process.env.NEXT_PUBLIC_FACTORY_ADDRESS ||
-  '0x56FBD96Ab8cFA7D39B54aA7791906CCa432111FE').trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()) as `0x${string}`;
-const VAULT_ADDR = ((process.env.NEXT_PUBLIC_VAULT_ADDRESS ||
-  '0x2BD751037b635C54fDF0F613705BEEaa22125887').trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()) as `0x${string}`;
-const USDC_ADDR = ((process.env.NEXT_PUBLIC_USDC_ADDRESS ||
-  '0x036CbD53842c5426634e7929541eC2318f3dCF7e').trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()) as `0x${string}`;
+const COUNCIL_ADDR = (((process.env.NEXT_PUBLIC_SECURITY_COUNCIL_ADDRESS ||
+  '0xE78947bFfF08E188272D09E4B39Df711c839aC72').trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()) as `0x${string}`;
+const ORACLE_GUARD_ADDR = (((process.env.NEXT_PUBLIC_ORACLE_GUARD_ADDRESS ||
+  '0xe2D51995d4236a00E90939F4eEF23b0a85057Fcd').trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()) as `0x${string}`;
+const REGISTRY_ADDR = (((((process.env.NEXT_PUBLIC_SESSION_REGISTRY_ADDRESS || '').trim() || '').trim() ||
+  '0xBf477Eb152fE60Ce819fB6f8163d3321d6A83b61').trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()) as `0x${string}`;
+const HOOK_ADDR = (((process.env.NEXT_PUBLIC_HOOK_ADDRESS ||
+  '0xe5eF2b78e7587aCf709D1419c5155d40826bc8DA').trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()) as `0x${string}`;
+const FACTORY_ADDR = (((process.env.NEXT_PUBLIC_FACTORY_ADDRESS ||
+  '0x56FBD96Ab8cFA7D39B54aA7791906CCa432111FE').trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()) as `0x${string}`;
+const VAULT_ADDR = (((process.env.NEXT_PUBLIC_VAULT_ADDRESS ||
+  '0x2BD751037b635C54fDF0F613705BEEaa22125887').trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()) as `0x${string}`;
+const USDC_ADDR = (((process.env.NEXT_PUBLIC_USDC_ADDRESS ||
+  '0x036CbD53842c5426634e7929541eC2318f3dCF7e').trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()).trim().toLowerCase()) as `0x${string}`;
 
 const COUNCIL_ABI = [
   { name: 'globalPaused', type: 'function', stateMutability: 'view', inputs: [], outputs: [{ type: 'bool' }] },
