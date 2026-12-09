@@ -16,14 +16,14 @@ import {
 } from 'viem';
 import { baseSepolia } from 'viem/chains';
 
-const BASE_RPC_URL = (process.env.NEXT_PUBLIC_BASE_SEPOLIA_RPC || '').trim() || '';
+const BASE_RPC_URL = ((process.env.NEXT_PUBLIC_BASE_SEPOLIA_RPC || '').trim() || '').trim() || '';
 const EXPLORER_BASE_URL = (process.env.NEXT_PUBLIC_EXPLORER_URL || '').replace(/\/$/, '');
 
 const COUNCIL_ADDR = (process.env.NEXT_PUBLIC_SECURITY_COUNCIL_ADDRESS ||
   '0xE78947bFfF08E188272D09E4B39Df711c839aC72') as `0x${string}`;
 const ORACLE_GUARD_ADDR = (process.env.NEXT_PUBLIC_ORACLE_GUARD_ADDRESS ||
   '0xe2D51995d4236a00E90939F4eEF23b0a85057Fcd') as `0x${string}`;
-const REGISTRY_ADDR = ((process.env.NEXT_PUBLIC_SESSION_REGISTRY_ADDRESS || '').trim() ||
+const REGISTRY_ADDR = (((process.env.NEXT_PUBLIC_SESSION_REGISTRY_ADDRESS || '').trim() || '').trim() ||
   '0xBf477Eb152fE60Ce819fB6f8163d3321d6A83b61') as `0x${string}`;
 const HOOK_ADDR = (process.env.NEXT_PUBLIC_HOOK_ADDRESS ||
   '0xe5eF2b78e7587aCf709D1419c5155d40826bc8DA') as `0x${string}`;
