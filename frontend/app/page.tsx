@@ -267,7 +267,7 @@ export default function AegisZeroTrustCommandCenter() {
           onChainRegistered: false,
         });
       }
-    } catch {}
+    } catch (err: unknown) { setEnclaveStatus({ online: false, signer: err instanceof Error ? err.message : String(err), hardwareNsm: false, onchainRegistered: false }); }
   }, [ownerAddress, smartAccount, publicClient]);
 
   useEffect(() => {
