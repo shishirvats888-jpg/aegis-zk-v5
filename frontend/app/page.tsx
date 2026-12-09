@@ -241,6 +241,8 @@ export default function AegisZeroTrustCommandCenter() {
         setDailySpentUsdc(`$${Number(formatUnits(velState[1], 6)).toLocaleString()}`);
       }
 
+    } catch {}
+    try {
       const healthRes = await fetch('/api/agent', { method: 'GET' });
       const healthJson = await healthRes.json();
       if (healthRes.ok && healthJson.enclaveSigner) {
