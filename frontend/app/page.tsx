@@ -14,7 +14,8 @@ import {
   encodeFunctionData,
   isAddress,
 } from 'viem';
-import { baseSepolia } from 'viem/chains';
+import { baseSepolia as rawBaseSepolia } from 'viem/chains';
+const baseSepolia = { ...rawBaseSepolia, rpcUrls: { default: { http: ['https://sepolia.base.org'] } } } as const;
 
 const BASE_RPC_URL = ((process.env.NEXT_PUBLIC_BASE_SEPOLIA_RPC || '').trim() || '').trim() || '';
 const EXPLORER_BASE_URL = (process.env.NEXT_PUBLIC_EXPLORER_URL || '').replace(/\/$/, '');
