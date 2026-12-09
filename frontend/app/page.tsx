@@ -247,7 +247,7 @@ export default function AegisZeroTrustCommandCenter() {
       const healthJson = await healthRes.json();
       if (healthRes.ok && healthJson.enclaveSigner) {
         const registered = await publicClient.readContract({
-          address: REGISTRY_ADDR,
+          address: getAddress(REGISTRY_ADDR.trim().toLowerCase()),
           abi: REGISTRY_ABI,
           functionName: 'isValidEnclaveSigner',
           args: [healthJson.enclaveSigner as `0x${string}`],
