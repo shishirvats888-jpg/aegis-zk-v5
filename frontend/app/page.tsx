@@ -1,5 +1,5 @@
 'use client';
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   createPublicClient,
   createWalletClient,
@@ -182,10 +182,10 @@ export default function AegisZeroTrustCommandCenter() {
     setLogs((prev) => [{ ts: new Date().toLocaleTimeString(), level, text, txHash }, ...prev]);
   }, []);
 
-  const publicClient = createPublicClient({
+  const publicClient = useMemo(() => createPublicClient({
     chain: baseSepolia,
     transport: http(BASE_RPC_URL || undefined),
-  });
+  }), []);
   const refreshTelemetry = useCallback(async () => {
     try {
       const [pausedRes, oracleRes, tvlRes, lpRes, reserveRes, encumberedRes] = await Promise.allSettled([
